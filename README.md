@@ -16,6 +16,10 @@
   <a href="https://crates.io/crates/katana-language-editor"><img src="https://img.shields.io/crates/v/katana-language-editor.svg" alt="crates.io"></a>
 </p>
 
+<p align="center">
+  <a href="https://katana-series.katana-projects.org/series/language-editor/">Official website</a>
+</p>
+
 ---
 
 ## Design
