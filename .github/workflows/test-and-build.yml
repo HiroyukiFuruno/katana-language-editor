@@ -3,46 +3,8 @@ name: CI
 on:
   push:
     branches: [master]
-    paths:
-      - '**.rs'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'Justfile'
-      - 'lefthook.yml'
-      - 'clippy.toml'
-      - 'assets/**'
-      - '.agent/**'
-      - '.agents/**'
-      - '.claude/**'
-      - '.codex/**'
-      - '.github/prompts/**'
-      - '.github/skills/**'
-      - '.github/workflows/**'
-      - 'README.md'
-      - 'docs/**'
-      - 'openspec/**'
-      - 'scripts/**'
   pull_request:
     branches: [master]
-    paths:
-      - '**.rs'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'Justfile'
-      - 'lefthook.yml'
-      - 'clippy.toml'
-      - 'assets/**'
-      - '.agent/**'
-      - '.agents/**'
-      - '.claude/**'
-      - '.codex/**'
-      - '.github/prompts/**'
-      - '.github/skills/**'
-      - '.github/workflows/**'
-      - 'README.md'
-      - 'docs/**'
-      - 'openspec/**'
-      - 'scripts/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -58,60 +20,84 @@ env:
 jobs:
   test:
     name: Test and Build
-    # WHY: PR 側で通過済みの merge commit では二重実行せず、直接 push は検証する。
-    if: >-
-      github.event_name != 'push' || (
-        !startsWith(github.event.head_commit.message, 'Merge pull request ') &&
-        !contains(github.event.head_commit.message, '(#')
-      )
     strategy:
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Install documentation lint
+        run: npm install --global markdownlint-cli@0.48.0
+
+      - name: Validate documentation-only scope and content
+        id: docs_scope
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TIP_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_REF: ${{ github.event_name == 'pull_request' && format('refs/heads/{0}', github.head_ref) || github.ref }}
+        run: |
+          # Use the baseline policy, never policy modified by the change itself.
+          if git show "$BASE_SHA:scripts/docs_gate.py" > "$RUNNER_TEMP/docs_gate.py" 2>/dev/null; then
+            python "$RUNNER_TEMP/docs_gate.py" ci "$BASE_SHA" "$TIP_SHA" "$HEAD_REF"
+          else
+            echo "Full validation required (baseline policy unavailable)."
+          fi
+
+      - name: Test documentation gate
+        if: steps.docs_scope.outputs.docs_only != 'true'
+        run: python -m unittest discover -s scripts -p test_docs_gate.py
 
       - name: Install Rust toolchain
+        if: steps.docs_scope.outputs.docs_only != 'true'
         uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
         with:
           toolchain: stable
           components: clippy, rustfmt, llvm-tools-preview
 
       - name: Cache Rust build outputs
+        if: steps.docs_scope.outputs.docs_only != 'true'
         uses: Swatinem/rust-cache@v2
         with:
           shared-key: ci-${{ matrix.os }}-stable-default
 
       - name: Install cargo-llvm-cov
-        if: matrix.os == 'ubuntu-latest'
+        if: steps.docs_scope.outputs.docs_only != 'true' && (matrix.os == 'ubuntu-latest')
         uses: taiki-e/install-action@cargo-llvm-cov
 
       - name: Install just
+        if: steps.docs_scope.outputs.docs_only != 'true'
         uses: taiki-e/install-action@just
 
       - name: Check types
+        if: steps.docs_scope.outputs.docs_only != 'true'
         run: just check-types
 
       - name: Check formatting
-        if: matrix.os != 'windows-latest'
+        if: steps.docs_scope.outputs.docs_only != 'true' && (matrix.os != 'windows-latest')
         run: just fmt-check
 
       - name: Run Windows format check
-        if: matrix.os == 'windows-latest'
+        if: steps.docs_scope.outputs.docs_only != 'true' && (matrix.os == 'windows-latest')
         run: cargo fmt --all -- --check
 
       - name: Run linter
-        if: matrix.os != 'windows-latest'
+        if: steps.docs_scope.outputs.docs_only != 'true' && (matrix.os != 'windows-latest')
         run: just lint
 
       - name: Run AST linter
-        if: matrix.os != 'windows-latest'
+        if: steps.docs_scope.outputs.docs_only != 'true' && (matrix.os != 'windows-latest')
         run: just ast-lint
 
       - name: Run tests
+        if: steps.docs_scope.outputs.docs_only != 'true'
         run: just unit-test
 
       - name: Run coverage
-        if: matrix.os == 'ubuntu-latest'
+        if: steps.docs_scope.outputs.docs_only != 'true' && (matrix.os == 'ubuntu-latest')
         continue-on-error: true
         run: just coverage

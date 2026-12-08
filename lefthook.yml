@@ -6,11 +6,12 @@ output:
 pre-commit:
   parallel: false
   commands:
-    formatting:
-      glob: "*.rs"
-      run: just fmt
+    scope-validation:
+      run: python3 scripts/docs_gate.py commit
 
 pre-push:
+  parallel: false
   commands:
-    check-strict:
-      run: just JOBS=2 check
+    scope-validation:
+      use_stdin: true
+      run: python3 scripts/docs_gate.py push "{1}"
