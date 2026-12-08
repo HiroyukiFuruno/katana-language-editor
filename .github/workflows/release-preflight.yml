@@ -44,6 +44,10 @@ jobs:
         if: steps.docs_scope.outputs.docs_only != 'true'
         run: python -m unittest discover -s scripts -p test_docs_gate.py
 
+      - name: Install Linux editor dependencies
+        if: steps.docs_scope.outputs.docs_only != 'true'
+        run: bash .github/scripts/install-linux-editor-dependencies.sh
+
       - name: Install Rust
         if: steps.docs_scope.outputs.docs_only != 'true'
         uses: dtolnay/rust-toolchain@3c5f7ea28cd621ae0bf5283f0e981fb97b8a7af9 # master
